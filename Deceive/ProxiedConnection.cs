@@ -81,9 +81,10 @@ internal class ProxiedConnection
                 }
                 else
                 {
-                    await WriteOutgoingAsync(bytes, byteCount);
-                    // don't log anything that contains a JWT
+                    // Log before sending, so a send that never finishes still shows up in the log.
+                    // Don't log anything that contains a JWT.
                     if (!content.Contains("token>")) Trace.WriteLine("<!--RC TO SERVER-->" + content);
+                    await WriteOutgoingAsync(bytes, byteCount);
                 }
 
                 if (InsertedFakePlayer && !SentFakePlayerPresence)
@@ -392,7 +393,12 @@ internal class ProxiedConnection
 
     private async Task WriteOutgoingAsync(byte[] bytes, int count)
     {
-        await OutgoingLock.WaitAsync();
+        if (!await OutgoingLock.WaitAsync(TimeSpan.FromSeconds(10)))
+        {
+            Trace.WriteLine("Waited over 10s to send to the chat server; still waiting.");
+            await OutgoingLock.WaitAsync();
+        }
+
         try
         {
             await Outgoing.WriteAsync(bytes, 0, count);
@@ -489,9 +495,22 @@ internal class ProxiedConnection
         return match.Success ? WebUtility.HtmlDecode(match.Groups[2].Value) : null;
     }
 
+    private int ClosedFlag;
+
     private void OnConnectionErrored()
     {
         Connected = false;
+
+        // Both loops end up here; only close once.
+        if (Interlocked.Exchange(ref ClosedFlag, 1) == 1)
+            return;
+
+        // Close both sides. If the chat server drops us but the Riot Client's side stays open,
+        // the client never notices and never reconnects, and chat stays dead.
+        Trace.WriteLine("Closing both sides of the chat connection so the client reconnects.");
+        try { Incoming.Close(); } catch (Exception e) { Trace.WriteLine(e); }
+        try { Outgoing.Close(); } catch (Exception e) { Trace.WriteLine(e); }
+
         ConnectionErrored?.Invoke(this, EventArgs.Empty);
     }
 }
