@@ -1,5 +1,7 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography.X509Certificates;
 
 namespace Deceive;
@@ -13,6 +15,7 @@ internal static class Persistence
     private static readonly string CachedCertPath = Path.Combine(DataDir, "localhostCert.pfx");
     private static readonly string StartupStatusPath = Path.Combine(DataDir, "startupStatus");
     private static readonly string IntroductionShownPath = Path.Combine(DataDir, "introductionShown");
+    private static readonly string AllowedFriendsPath = Path.Combine(DataDir, "allowedFriends");
 
     static Persistence()
     {
@@ -67,4 +70,19 @@ internal static class Persistence
     // Whether the introduction/welcome text has already been shown to the user.
     internal static bool GetHasShownIntroduction() => File.Exists(IntroductionShownPath);
     internal static void SetHasShownIntroduction() => File.WriteAllText(IntroductionShownPath, string.Empty);
+
+    // Riot IDs (Name#TAG, one per line) of friends who still see your real status while Deceive is active.
+    internal static List<string> GetAllowedFriends()
+    {
+        if (!File.Exists(AllowedFriendsPath))
+            return new List<string>();
+
+        return File.ReadAllLines(AllowedFriendsPath)
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    internal static void SetAllowedFriends(IEnumerable<string> riotIds) => File.WriteAllLines(AllowedFriendsPath, riotIds);
 }

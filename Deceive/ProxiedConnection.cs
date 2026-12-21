@@ -1,10 +1,16 @@
 ﻿using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Net;
 using System.Net.Security;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Linq;
@@ -22,6 +28,15 @@ internal class ProxiedConnection
     private bool InsertedFakePlayer { get; set; } = false;
     private bool SentFakePlayerPresence { get; set; } = false;
     private string? ValorantVersion { get; set; } = null;
+
+    // Friends from the roster, keyed by Riot ID ("Name#TAG", case-insensitive), mapped to their bare JID.
+    private ConcurrentDictionary<string, string> FriendJidsByRiotId { get; } = new(StringComparer.OrdinalIgnoreCase);
+    private string RosterBuffer { get; set; } = string.Empty; // holds a roster item split across reads
+    private SemaphoreSlim OutgoingLock { get; } = new(1, 1);
+
+    private static readonly Regex RosterItemRegex = new(@"<item\b([^>]*?)(?:/>|>(.*?)</item>)", RegexOptions.Singleline);
+    private static readonly Regex RosterItemStartRegex = new(@"<item\b", RegexOptions.RightToLeft);
+    private static readonly Regex IdElementRegex = new(@"<id\b([^>]*)>", RegexOptions.Singleline);
 
     internal event EventHandler? ConnectionErrored;
 
@@ -66,7 +81,7 @@ internal class ProxiedConnection
                 }
                 else
                 {
-                    await Outgoing.WriteAsync(bytes, 0, byteCount);
+                    await WriteOutgoingAsync(bytes, byteCount);
                     // don't log anything that contains a JWT
                     if (!content.Contains("token>")) Trace.WriteLine("<!--RC TO SERVER-->" + content);
                 }
@@ -98,6 +113,7 @@ internal class ProxiedConnection
             {
                 byteCount = await Outgoing.ReadAsync(bytes, 0, bytes.Length);
                 var content = Encoding.UTF8.GetString(bytes, 0, byteCount);
+                var foundAllowedFriend = TrackRosterItems(content);
 
                 // Insert fake player into roster
                 const string roster = "<query xmlns='jabber:iq:riotgames:roster'>";
@@ -122,6 +138,10 @@ internal class ProxiedConnection
                     await Incoming.WriteAsync(bytes, 0, byteCount);
                     Trace.WriteLine("<!--SERVER TO RC-->" + content);
                 }
+
+                // An allowed friend showed up in the roster after our presence was sent: send it again so they see us.
+                if (foundAllowedFriend && MainController.Enabled)
+                    await UpdateStatusAsync(MainController.Status);
             } while (byteCount != 0 && Connected);
         }
         catch (Exception e)
@@ -149,6 +169,7 @@ internal class ProxiedConnection
             if (xml.Root.HasElements is false)
                 return;
 
+            var originalPresences = new List<XElement>();
             foreach (var presence in xml.Root.Elements())
             {
                 if (presence.Name != "presence")
@@ -158,6 +179,10 @@ internal class ProxiedConnection
                     if (MainController.ConnectToMuc)
                         continue;
                     presence.Remove();
+                }
+                else if (targetStatus != "chat")
+                {
+                    originalPresences.Add(new XElement(presence));
                 }
 
                 if (targetStatus != "chat" ||
@@ -232,8 +257,12 @@ internal class ProxiedConnection
             }
 
             var bytes = Encoding.UTF8.GetBytes(sb.ToString());
-            await Outgoing.WriteAsync(bytes, 0, bytes.Length);
+            await WriteOutgoingAsync(bytes, bytes.Length);
             Trace.WriteLine("<!--DECEIVE TO SERVER-->" + sb);
+
+            // The broadcast above hides us from everyone, so it must go first: directed presence
+            // sent afterwards shows our real status to allowed friends only.
+            await SendDirectedPresenceToAllowedFriendsAsync(originalPresences);
         }
         catch (Exception e)
         {
@@ -357,6 +386,107 @@ internal class ProxiedConnection
             return;
 
         await PossiblyRewriteAndResendPresenceAsync(LastPresence, newStatus);
+    }
+
+    public bool HasFriend(string riotId) => FriendJidsByRiotId.ContainsKey(riotId);
+
+    private async Task WriteOutgoingAsync(byte[] bytes, int count)
+    {
+        await OutgoingLock.WaitAsync();
+        try
+        {
+            await Outgoing.WriteAsync(bytes, 0, count);
+        }
+        finally
+        {
+            OutgoingLock.Release();
+        }
+    }
+
+    private async Task SendDirectedPresenceToAllowedFriendsAsync(List<XElement> presences)
+    {
+        if (presences.Count == 0)
+            return;
+
+        var jids = MainController.AllowedFriends
+            .Select(riotId => FriendJidsByRiotId.TryGetValue(riotId, out var jid) ? jid : null)
+            .Where(jid => jid is not null)
+            .Distinct()
+            .ToList();
+        if (jids.Count == 0)
+            return;
+
+        var sb = new StringBuilder();
+        foreach (var jid in jids)
+        {
+            foreach (var presence in presences)
+            {
+                var directed = new XElement(presence);
+                directed.SetAttributeValue("to", jid);
+                directed.SetAttributeValue("id", "deceive-" + Guid.NewGuid());
+                sb.Append(directed.ToString(SaveOptions.DisableFormatting));
+            }
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(sb.ToString());
+        await WriteOutgoingAsync(bytes, bytes.Length);
+        Trace.WriteLine("<!--DECEIVE TO SERVER (DIRECTED)-->" + sb);
+    }
+
+    // Records the JID of every friend in roster results and roster pushes. Returns whether an allowed friend was newly found.
+    private bool TrackRosterItems(string content)
+    {
+        if (RosterBuffer.Length == 0 && !content.Contains("<item"))
+            return false;
+
+        var foundAllowedFriend = false;
+        var buffer = RosterBuffer + content;
+        var parsedUpTo = 0;
+
+        foreach (Match match in RosterItemRegex.Matches(buffer))
+        {
+            parsedUpTo = match.Index + match.Length;
+
+            var attributes = match.Groups[1].Value;
+            var jid = GetXmlAttribute(attributes, "jid");
+            if (jid is null)
+                continue;
+            jid = jid.Split('/')[0];
+
+            if (GetXmlAttribute(attributes, "subscription") == "remove")
+            {
+                foreach (var entry in FriendJidsByRiotId.Where(entry => entry.Value == jid).ToList())
+                    FriendJidsByRiotId.TryRemove(entry.Key, out _);
+                continue;
+            }
+
+            var idMatch = IdElementRegex.Match(match.Groups[2].Value);
+            var idAttributes = idMatch.Success ? idMatch.Groups[1].Value : attributes;
+            var name = GetXmlAttribute(idAttributes, "name");
+            var tagline = GetXmlAttribute(idAttributes, "tagline");
+            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(tagline))
+                continue;
+
+            var riotId = name + "#" + tagline;
+            var isNew = !FriendJidsByRiotId.TryGetValue(riotId, out var previousJid) || previousJid != jid;
+            FriendJidsByRiotId[riotId] = jid;
+
+            if (isNew && MainController.AllowedFriends.Contains(riotId, StringComparer.OrdinalIgnoreCase))
+                foundAllowedFriend = true;
+        }
+
+        // Keep an unfinished item for the next read, but never let the buffer grow without bound.
+        var rest = buffer.Substring(parsedUpTo);
+        var start = RosterItemStartRegex.Match(rest);
+        RosterBuffer = start.Success && rest.Length - start.Index < 64 * 1024 ? rest.Substring(start.Index) : string.Empty;
+
+        return foundAllowedFriend;
+    }
+
+    private static string? GetXmlAttribute(string attributes, string name)
+    {
+        var match = Regex.Match(attributes, $@"(?:^|\s){name}\s*=\s*(['""])(.*?)\1", RegexOptions.Singleline);
+        return match.Success ? WebUtility.HtmlDecode(match.Groups[2].Value) : null;
     }
 
     private void OnConnectionErrored()
