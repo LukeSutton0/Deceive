@@ -50,8 +50,9 @@ Right-click the icon to open the menu:
       keeps whatever you used last time.
 
   Friends Who See You Online
-      The friends who see your real status (see section 5). Click a
-      name to remove it.
+      "Choose Friends..." opens a window where you tick the friends
+      who see your real status (see section 5). The friends you've
+      chosen are listed below it. Click a name to remove it.
 
   Enable lobby chat
       On by default, so you can chat in lobbies and champion/agent
@@ -102,7 +103,20 @@ You can stay hidden from everyone except a few friends. Those friends
 see your real status (in game, in champ select and so on), and
 everyone else sees Offline or Mobile.
 
-Send one of these messages to the "Deceive" friend:
+THE EASY WAY
+
+  1. Log in, so that Deceive can see your friends list.
+  2. Right-click the tray icon > Friends Who See You Online >
+     Choose Friends...
+  3. Tick the friends who should see you (use Search to find someone
+     quickly) and click Save.
+
+  A friend marked "(not in your friends list)" is spelled wrong or
+  isn't your friend any more. Untick them.
+
+BY CHAT MESSAGE
+
+Or send one of these messages to the "Deceive" friend:
 
   allow Name#TAG   Let this friend see your real status
                    e.g.  allow CoolPlayer#EUW
@@ -112,11 +126,9 @@ Send one of these messages to the "Deceive" friend:
   - Use the full Riot ID, including the # and tag. Capital letters
     don't matter.
   - The friend must already be in your friends list.
-  - The change takes effect straight away. You don't need to restart.
   - Your list is saved and kept for next time.
 
-You can also see the list, and remove people from it, under "Friends
-Who See You Online" in the tray menu.
+Changes take effect straight away, so you don't need to restart.
 
 
 ---------------------------------------------------------------------
@@ -141,9 +153,9 @@ Friends still see me online
     that they aren't on your "allowed" list.
 
 An allowed friend can't see me
-    Check the spelling of the Riot ID. Send "allowed" to the Deceive
-    friend to see the list. Deceive tells you if a name isn't in your
-    friends list.
+    Open Friends Who See You Online > Choose Friends... and check
+    that they're ticked. Pick them from the list rather than typing
+    their Riot ID, so the spelling can't be wrong.
 
 Your settings and a debug log (debug.log) are kept in:
     %APPDATA%\Deceive

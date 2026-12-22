@@ -208,7 +208,7 @@ internal class MainController : ApplicationContext
         var startupStatusMenuItem = new ToolStripMenuItem("Default Status on Startup", null, startupOnline, startupOffline, startupMobile, startupLast);
 
         var allowedFriendsMenuItem = new ToolStripMenuItem("Friends Who See You Online");
-        allowedFriendsMenuItem.DropDownItems.Add(new ToolStripMenuItem("Message Deceive \"allow Name#TAG\" to add a friend") { Enabled = false });
+        allowedFriendsMenuItem.DropDownItems.Add(new ToolStripMenuItem("Choose Friends...", null, async (_, _) => await ChooseFriendsAsync()));
         if (AllowedFriends.Count > 0)
             allowedFriendsMenuItem.DropDownItems.Add(new ToolStripSeparator());
         foreach (var riotId in AllowedFriends)
@@ -342,8 +342,26 @@ internal class MainController : ApplicationContext
         else if (content.ToLower().Contains("help"))
         {
             await SendMessageFromFakePlayerAsync("You can send the following messages to quickly change Deceive settings: online/offline/mobile/enable/disable/status. " +
-                                                 "To let a friend see your real status, send \"allow Name#TAG\"; send \"deny Name#TAG\" to undo it, or \"allowed\" to see the list.");
+                                                 "To let a friend see your real status, send \"allow Name#TAG\"; send \"deny Name#TAG\" to undo it, or \"allowed\" to see the list. " +
+                                                 "You can also tick friends in the tray icon under Friends Who See You Online > Choose Friends.");
         }
+    }
+
+    private async Task ChooseFriendsAsync()
+    {
+        var friends = Connections.ToList().SelectMany(connection => connection.FriendRiotIds);
+        using var picker = new FriendPickerForm(friends, AllowedFriends);
+        if (picker.ShowDialog() != DialogResult.OK)
+            return;
+
+        AllowedFriends = picker.SelectedFriends;
+        Persistence.SetAllowedFriends(AllowedFriends);
+        UpdateTray();
+        // The broadcast in the resent presence also re-masks anyone who was unticked.
+        await ResendPresenceAsync();
+        await SendMessageFromFakePlayerAsync(AllowedFriends.Count == 0
+            ? "Saved. No friends can see your real status."
+            : "Saved. These friends see your real status: " + string.Join(", ", AllowedFriends));
     }
 
     private async Task AddAllowedFriendAsync(string riotId)

@@ -391,6 +391,8 @@ internal class ProxiedConnection
 
     public bool HasFriend(string riotId) => FriendJidsByRiotId.ContainsKey(riotId);
 
+    public IReadOnlyList<string> FriendRiotIds => FriendJidsByRiotId.Keys.ToList();
+
     private async Task WriteOutgoingAsync(byte[] bytes, int count)
     {
         if (!await OutgoingLock.WaitAsync(TimeSpan.FromSeconds(10)))
