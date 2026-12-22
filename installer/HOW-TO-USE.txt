@@ -1,0 +1,157 @@
+=====================================================================
+                      DECEIVE - HOW TO USE
+=====================================================================
+
+Deceive lets you appear offline (or on mobile) in League of Legends,
+Teamfight Tactics, VALORANT, Legends of Runeterra and 2XKO, while you
+keep everything else. You can still chat, invite friends, queue
+together and talk in lobbies and champion/agent select.
+
+You can also pick certain friends who still see your real status
+(see section 5).
+
+
+---------------------------------------------------------------------
+1. STARTING DECEIVE
+---------------------------------------------------------------------
+
+  1. Close the Riot Client and any Riot games.
+  2. Open Deceive from the Start Menu or the desktop shortcut.
+     (Don't start the game from the Riot Client yourself. Deceive has
+     to start the Riot Client for you, or it can't hide your status.)
+  3. Choose a game. Tick "Remember my decision" if you always play
+     the same game and want to skip this screen next time.
+  4. Log in as usual.
+
+If the Riot Client is already open, Deceive offers to close it and
+start it again for you. Click OK.
+
+The first time you start Windows may say "Windows protected your PC".
+Click "More info", then "Run anyway".
+
+
+---------------------------------------------------------------------
+2. THE TRAY ICON
+---------------------------------------------------------------------
+
+Deceive runs as a small icon in the system tray, at the bottom right
+of the taskbar. If you can't see it, click the ^ arrow there.
+Right-click the icon to open the menu:
+
+  Enabled
+      Turns Deceive on or off. When it's off, everyone sees you
+      online as normal.
+
+  Status Type
+      How everyone else sees you: Online, Offline or Mobile.
+
+  Default Status on Startup
+      The status Deceive uses each time it starts. "Remember Last"
+      keeps whatever you used last time.
+
+  Friends Who See You Online
+      The friends who see your real status (see section 5). Click a
+      name to remove it.
+
+  Enable lobby chat
+      On by default, so you can chat in lobbies and champion/agent
+      select. Turn it off if you don't want to show up in lobby chat
+      rooms either.
+
+  Restart and launch a different game
+      Closes the game and starts Deceive again so you can choose
+      another game.
+
+  Quit
+      Closes Deceive AND your Riot games.
+
+
+---------------------------------------------------------------------
+3. THE "DECEIVE" FRIEND
+---------------------------------------------------------------------
+
+After you log in, a friend named "Deceive" shows up in your friends
+list. It isn't a real player. Send it a chat message to control
+Deceive without leaving the game:
+
+  offline    Appear offline
+  mobile     Appear on mobile
+  online     Appear online
+  enable     Turn Deceive on
+  disable    Turn Deceive off (everyone sees you as normal)
+  status     Ask how you are appearing right now
+  help       Show the list of commands
+
+
+---------------------------------------------------------------------
+4. WHAT YOUR FRIENDS SEE
+---------------------------------------------------------------------
+
+  - You can invite anyone and chat with anyone as usual.
+  - Friends can't invite you while you appear offline, even if
+    they type your name in by hand. Invite them instead.
+  - Messages you send still reach your friends, so if you message
+    someone they'll know you're on.
+
+
+---------------------------------------------------------------------
+5. LETTING CHOSEN FRIENDS SEE YOU ONLINE
+---------------------------------------------------------------------
+
+You can stay hidden from everyone except a few friends. Those friends
+see your real status (in game, in champ select and so on), and
+everyone else sees Offline or Mobile.
+
+Send one of these messages to the "Deceive" friend:
+
+  allow Name#TAG   Let this friend see your real status
+                   e.g.  allow CoolPlayer#EUW
+  deny Name#TAG    Hide your status from them again
+  allowed          List the friends who can see you
+
+  - Use the full Riot ID, including the # and tag. Capital letters
+    don't matter.
+  - The friend must already be in your friends list.
+  - The change takes effect straight away. You don't need to restart.
+  - Your list is saved and kept for next time.
+
+You can also see the list, and remove people from it, under "Friends
+Who See You Online" in the tray menu.
+
+
+---------------------------------------------------------------------
+6. TROUBLESHOOTING
+---------------------------------------------------------------------
+
+"Failing to resolve some required domains"
+    Your network (often school, work or some ISPs) blocks the address
+    Deceive needs. Fix it in one of two ways:
+      - Change your DNS to 1.1.1.1 (Cloudflare) or 8.8.8.8 (Google), or
+      - Add this line to C:\Windows\System32\drivers\etc\hosts
+        (Notepad must be run as Administrator):
+            127.0.0.1 deceive-localhost.molenzwiebel.xyz
+
+"Unable to find the path to the Riot Client"
+    Start any Riot game once in the normal way, close it, and then
+    open Deceive again.
+
+Friends still see me online
+    Make sure you started the game through Deceive and not the Riot
+    Client, and that "Enabled" is ticked in the tray menu. Also check
+    that they aren't on your "allowed" list.
+
+An allowed friend can't see me
+    Check the spelling of the Riot ID. Send "allowed" to the Deceive
+    friend to see the list. Deceive tells you if a name isn't in your
+    friends list.
+
+Your settings and a debug log (debug.log) are kept in:
+    %APPDATA%\Deceive
+
+
+---------------------------------------------------------------------
+Is this allowed?
+---------------------------------------------------------------------
+
+Riot has said you won't be banned for using Deceive. A Riot update
+could stop it working at any time, though.

@@ -1,10 +1,13 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -36,6 +39,9 @@ internal class MainController : ApplicationContext
     public string Status { get; set; } = null!;
     private string StatusFile { get; } = Path.Combine(Persistence.DataDir, "status");
     public bool ConnectToMuc { get; set; } = true;
+
+    // Friends (Riot IDs) who still see your real status. Replaced as a whole on change, so readers on other threads get a stable list.
+    public IReadOnlyList<string> AllowedFriends { get; private set; } = Persistence.GetAllowedFriends();
     private bool SentIntroductionText { get; set; } = false;
     private CancellationTokenSource? ShutdownToken { get; set; } = null;
 
@@ -201,6 +207,18 @@ internal class MainController : ApplicationContext
 
         var startupStatusMenuItem = new ToolStripMenuItem("Default Status on Startup", null, startupOnline, startupOffline, startupMobile, startupLast);
 
+        var allowedFriendsMenuItem = new ToolStripMenuItem("Friends Who See You Online");
+        allowedFriendsMenuItem.DropDownItems.Add(new ToolStripMenuItem("Message Deceive \"allow Name#TAG\" to add a friend") { Enabled = false });
+        if (AllowedFriends.Count > 0)
+            allowedFriendsMenuItem.DropDownItems.Add(new ToolStripSeparator());
+        foreach (var riotId in AllowedFriends)
+        {
+            allowedFriendsMenuItem.DropDownItems.Add(new ToolStripMenuItem(riotId + " (click to remove)", null, async (_, _) =>
+            {
+                await RemoveAllowedFriendAsync(riotId);
+            }));
+        }
+
         var restartWithDifferentGameItem = new ToolStripMenuItem("Restart and launch a different game", null, (_, _) =>
         {
             var result = MessageBox.Show(
@@ -247,15 +265,41 @@ internal class MainController : ApplicationContext
 
         TrayIcon.ContextMenuStrip.Items.AddRange(new ToolStripItem[]
         {
-            aboutMenuItem, EnabledMenuItem, typeMenuItem, startupStatusMenuItem, mucMenuItem, sendTestMsg, restartWithDifferentGameItem, quitMenuItem
+            aboutMenuItem, EnabledMenuItem, typeMenuItem, startupStatusMenuItem, allowedFriendsMenuItem, mucMenuItem, sendTestMsg, restartWithDifferentGameItem, quitMenuItem
         });
 #else
-        TrayIcon.ContextMenuStrip.Items.AddRange(new ToolStripItem[] { aboutMenuItem, EnabledMenuItem, typeMenuItem, startupStatusMenuItem, mucMenuItem, restartWithDifferentGameItem, quitMenuItem });
+        TrayIcon.ContextMenuStrip.Items.AddRange(new ToolStripItem[] { aboutMenuItem, EnabledMenuItem, typeMenuItem, startupStatusMenuItem, allowedFriendsMenuItem, mucMenuItem, restartWithDifferentGameItem, quitMenuItem });
 #endif
     }
 
     public async Task HandleChatMessage(string content)
     {
+        var bodyMatch = Regex.Match(content, "<body>(.*?)</body>", RegexOptions.Singleline);
+        var body = bodyMatch.Success ? WebUtility.HtmlDecode(bodyMatch.Groups[1].Value).Trim() : string.Empty;
+
+        // Handled first, since a Riot ID could contain words like "online".
+        if (body.Equals("allowed", StringComparison.OrdinalIgnoreCase))
+        {
+            await SendMessageFromFakePlayerAsync(AllowedFriends.Count == 0
+                ? "No friends can see your real status. Send \"allow Name#TAG\" to add one."
+                : "These friends see your real status: " + string.Join(", ", AllowedFriends));
+            return;
+        }
+
+        if (body.StartsWith("allow ", StringComparison.OrdinalIgnoreCase))
+        {
+            await AddAllowedFriendAsync(body.Substring("allow ".Length).Trim());
+            return;
+        }
+
+        if (body.StartsWith("deny ", StringComparison.OrdinalIgnoreCase))
+        {
+            var riotId = body.Substring("deny ".Length).Trim();
+            if (!await RemoveAllowedFriendAsync(riotId))
+                await SendMessageFromFakePlayerAsync(riotId + " was not on your list.");
+            return;
+        }
+
         if (content.ToLower().Contains("offline"))
         {
             if (!Enabled)
@@ -297,8 +341,58 @@ internal class MainController : ApplicationContext
         }
         else if (content.ToLower().Contains("help"))
         {
-            await SendMessageFromFakePlayerAsync("You can send the following messages to quickly change Deceive settings: online/offline/mobile/enable/disable/status");
+            await SendMessageFromFakePlayerAsync("You can send the following messages to quickly change Deceive settings: online/offline/mobile/enable/disable/status. " +
+                                                 "To let a friend see your real status, send \"allow Name#TAG\"; send \"deny Name#TAG\" to undo it, or \"allowed\" to see the list.");
         }
+    }
+
+    private async Task AddAllowedFriendAsync(string riotId)
+    {
+        if (!riotId.Contains("#") || riotId.StartsWith("#") || riotId.EndsWith("#"))
+        {
+            await SendMessageFromFakePlayerAsync("Please use the full Riot ID, like \"allow Name#TAG\".");
+            return;
+        }
+
+        if (AllowedFriends.Contains(riotId, StringComparer.OrdinalIgnoreCase))
+        {
+            await SendMessageFromFakePlayerAsync(riotId + " can already see your real status.");
+            return;
+        }
+
+        AllowedFriends = AllowedFriends.Concat(new[] { riotId }).ToList();
+        Persistence.SetAllowedFriends(AllowedFriends);
+        UpdateTray();
+        await ResendPresenceAsync();
+
+        if (Connections.Count > 0 && !Connections.Any(connection => connection.HasFriend(riotId)))
+            await SendMessageFromFakePlayerAsync("Added " + riotId + ", but they aren't in your friends list. Check the spelling.");
+        else
+            await SendMessageFromFakePlayerAsync(riotId + " can now see your real status.");
+    }
+
+    private async Task<bool> RemoveAllowedFriendAsync(string riotId)
+    {
+        var remaining = AllowedFriends.Where(id => !id.Equals(riotId, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (remaining.Count == AllowedFriends.Count)
+            return false;
+
+        AllowedFriends = remaining;
+        Persistence.SetAllowedFriends(AllowedFriends);
+        UpdateTray();
+        // The broadcast in the resent presence shows them your masked status again.
+        await ResendPresenceAsync();
+        await SendMessageFromFakePlayerAsync(riotId + " no longer sees your real status.");
+        return true;
+    }
+
+    private async Task ResendPresenceAsync()
+    {
+        if (!Enabled)
+            return;
+
+        foreach (var connection in Connections)
+            await connection.UpdateStatusAsync(Status);
     }
 
     private async Task SendIntroductionTextAsync()
