@@ -11,10 +11,35 @@ Deceive allows you to appear offline in League of Legends, Teamfight Tactics, VA
 
 Once started, Deceive will be a little icon in your notification tray that allows you to manage your chat presence, whether it be online, offline, or mobile.
 
+> [!NOTE]
+> This is a fork of [molenzwiebel/Deceive](https://github.com/molenzwiebel/Deceive). It adds a way to let chosen friends see your real status while you appear offline to everyone else, and a Windows installer.
+
+# Download and install
+
+1. Go to the [Releases page](https://github.com/LukeSutton0/Deceive/releases/latest).
+2. Under **Assets**, download **`DeceiveSetup-x.y.z.exe`** and run it.
+   - Windows may say "Windows protected your PC", because the installer isn't code-signed. Click **More info**, then **Run anyway**.
+3. Close the Riot Client, then open **Deceive** from the Start Menu or your desktop. Deceive starts the Riot Client for you.
+
+The guide is in the Start Menu under **Deceive - How to Use**.
+
+If you'd rather not install anything, download **`Deceive-x.y.z-portable.zip`** instead, unzip it anywhere and run `Deceive.exe`. Keep the files from the zip together.
+
+You don't need to install anything else. Deceive needs the .NET Framework 4.7.2, which comes with Windows 10 and 11.
+
+# Let chosen friends see you online
+
+You can stay hidden from everyone except a few friends, who see your real status (in game, in champ select and so on).
+
+- Right-click the Deceive tray icon, then **Friends Who See You Online > Choose Friends...**, tick your friends and click **Save**.
+- Or message the **Deceive** friend in your friends list: `allow Name#TAG`, `deny Name#TAG`, or `allowed` to see the list.
+
+Changes take effect straight away and are kept for next time.
+
 # FAQ
 
 ### Where can I download Deceive?
-Click the [Releases](https://github.com/molenzwiebel/Deceive/releases) tab at the top to download the latest version.
+See [Download and install](#download-and-install) above.
 
 ### Can I still invite people? Can they invite me?
 Your friends list will work as normal, which means that you can invite everyone. Your friends will not be able to invite you, even if they enter your name manually.
